@@ -97,6 +97,7 @@
       justify-content: center;
       text-align: center;
       white-space: nowrap;
+      text-decoration: none;
     }
 
     .btn-memories {
@@ -202,6 +203,27 @@
       word-break: break-word;
     }
 
+    .media-box {
+      background-color: var(--input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .media-photo {
+      display: block;
+      width: 100%;
+      max-height: 260px;
+      object-fit: cover;
+      background-color: var(--input);
+    }
+
+    .media-placeholder {
+      padding: 12px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
     .file-box {
       background-color: var(--input);
       border: 1px solid var(--border);
@@ -215,21 +237,46 @@
       text-overflow: ellipsis;
     }
 
-    .btn-copy {
-      width: fit-content;
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn-copy,
+    .btn-open {
       height: 38px;
       padding: 0 16px;
       border-radius: 8px;
-      border: none;
-      background-color: var(--accent);
-      color: #05121f;
       font-weight: 700;
       font-size: 0.9rem;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+    }
+
+    .btn-copy {
+      border: none;
+      background-color: var(--accent);
+      color: #05121f;
     }
 
     .btn-copy:hover {
       background-color: var(--accent-hover);
+    }
+
+    .btn-open {
+      background-color: var(--btn-secondary);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-open:hover {
+      background-color: var(--btn-secondary-hover);
+      border-color: var(--accent);
     }
 
     .empty-state {
@@ -324,7 +371,7 @@
   </div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbzDMPb9LnNKhmE7MfjfL06b7k1dzXt1fhj_oygpck5RRdwWtvJ2-WYS6R1cfdYj0XMz/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbx1BmS0fmsaG-N0czPJEL0bK2nNNUJFvu6GvAMxufjNf9thFOHLIKSClqmp/exec';
 
     let allItems = [];
     let onlyOtherYearsToday = false;
@@ -360,6 +407,67 @@
       const month = String(now.getMonth() + 1).padStart(2, '0');
       const year = String(now.getFullYear());
       return { dayMonth: `${day}/${month}`, year };
+    }
+
+    function getMediaUrl(item) {
+      const candidate = item.file_url || item.url || item.link || item.download_url || '';
+      const trimmed = String(candidate || '').trim();
+      if (/^https?:\/\//i.test(trimmed)) {
+        return trimmed;
+      }
+      return '';
+    }
+
+    function renderMediaBlock(item, legendaLabel) {
+      const tipoNorm = normalizeText(item.tipo);
+      const mediaUrl = getMediaUrl(item);
+
+      if (tipoNorm === 'foto' && mediaUrl) {
+        const safeUrl = escapeAttr(mediaUrl);
+        return `
+          <div class="media-box">
+            <img
+              class="media-photo"
+              src="${safeUrl}"
+              alt="${legendaLabel}"
+              loading="lazy"
+              onerror="this.style.display='none'; this.nextElementSibling.style.display='block';"
+            />
+            <div class="media-placeholder" style="display:none;">Prévia indisponível no momento. Use o link ou copie o file_id.</div>
+          </div>
+        `;
+      }
+
+      if (mediaUrl) {
+        const safeUrl = escapeAttr(mediaUrl);
+        return `
+          <div class="media-box">
+            <div class="media-placeholder">Arquivo disponível para abrir ou baixar.</div>
+          </div>
+        `;
+      }
+
+      if (tipoNorm === 'foto') {
+        return `
+          <div class="media-box">
+            <div class="media-placeholder">Sem URL de imagem no registro (copie o file_id para buscar pelo bot).</div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="media-box">
+          <div class="media-placeholder">Sem link direto de arquivo no registro (copie o file_id para baixar pelo bot).</div>
+        </div>
+      `;
+    }
+
+    function renderOpenLink(item) {
+      const mediaUrl = getMediaUrl(item);
+      if (!mediaUrl) return '';
+      const tipoNorm = normalizeText(item.tipo);
+      const label = tipoNorm === 'foto' ? 'Abrir imagem' : 'Abrir / Baixar arquivo';
+      return `<a class="btn-open" href="${escapeAttr(mediaUrl)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
     }
 
     async function loadItems() {
@@ -445,6 +553,8 @@
         const dataLabel = escapeHtml(item.data_envio || '');
         const legendaLabel = escapeHtml(item.legenda || '(sem legenda)');
         const fileIdLabel = escapeHtml(item.file_id || '');
+        const mediaHtml = renderMediaBlock(item, legendaLabel);
+        const openLinkHtml = renderOpenLink(item);
 
         return `
           <article class="card">
@@ -453,8 +563,12 @@
               <span class="date-label">${dataLabel}</span>
             </div>
             <div class="caption">${legendaLabel}</div>
-            <div class="file-box" title="${fileIdLabel}">file_id: ${fileIdLabel}</div>
-            <button class="btn-copy" type="button" data-fileid="${fileIdLabel}">Copiar file_id</button>
+            ${mediaHtml}
+            <div class="file-box" title="${escapeAttr(item.file_id || '')}">file_id: ${fileIdLabel}</div>
+            <div class="card-actions">
+              <button class="btn-copy" type="button" data-fileid="${escapeAttr(item.file_id || '')}">Copiar file_id</button>
+              ${openLinkHtml}
+            </div>
           </article>
         `;
       }).join('');
@@ -489,6 +603,10 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/`/g, '&#96;');
     }
 
     searchInput.addEventListener('input', renderItems);

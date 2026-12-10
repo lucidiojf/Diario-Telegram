@@ -473,7 +473,8 @@
     async function loadItems() {
       countText.textContent = 'Carregando registros...';
       try {
-        const resp = await fetch(API_URL, { cache: 'no-store' });
+        const bustUrl = API_URL + (API_URL.indexOf('?') === -1 ? '?t=' : '&t=') + Date.now();
+        const resp = await fetch(bustUrl, { mode: 'cors', redirect: 'follow' });
         const data = await resp.json();
         if (!data || data.ok === false) {
           throw new Error((data && data.error) || 'Falha ao ler dados da planilha.');
